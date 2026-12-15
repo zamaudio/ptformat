@@ -700,7 +700,14 @@ PTFFormat::parseaudio(void) {
 						if (foundin(wavname, std::string("Fade Files"))) {
 							continue;
 						}
-						if (_version < 10) {
+						if (_version < 10 && wavtype[0] == '\0') {
+							if (!(foundin(wavname, std::string(".wav")) ||
+									foundin(wavname, std::string(".aif")) ||
+									foundin(wavname, std::string(".sd2")) ||
+									foundin(wavname, std::string(".mxf"))) ) {
+								continue;
+							}
+						} else if (_version < 10) {
 							if (!(foundin(wavtype, std::string("WAVE")) ||
 									foundin(wavtype, std::string("EVAW")) ||
 									foundin(wavtype, std::string("AIFF")) ||
