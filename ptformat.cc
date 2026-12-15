@@ -484,6 +484,20 @@ PTFFormat::parse_version() {
 			failed = false;
 		return failed;
 	} else {
+		if (b.content_type != 0x0003 && b.content_type != 0x2067) {
+			uint32_t i = 20;
+			while (i < _len) {
+				struct block_t c;
+				c.block_size = 0;
+				if (parse_block_at(i, &c, NULL, 0)) {
+					if (c.content_type == 0x0003 || c.content_type == 0x2067) {
+						b = c;
+						break;
+					}
+				}
+				i += c.block_size ? c.block_size + 7 : 1;
+			}
+		}
 		if (b.content_type == 0x0003) {
 			// old
 			uint16_t skip = parsestring(b.offset + 3).size() + 8;
@@ -765,7 +779,7 @@ PTFFormat::parseaudio(void) {
 				if (c->content_type == 0x1003) {
 					for (vector<PTFFormat::block_t>::iterator d = c->child.begin();
 							d != c->child.end(); ++d) {
-						if (d->content_type == 0x1001) {
+						if (d->content_type == 0x1001 && wav != _audiofiles.end()) {
 							(*wav).length = u_endian_read8(&_ptfunxored[d->offset+8], is_bigendian);
 							wav++;
 						}
