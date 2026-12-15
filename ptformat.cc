@@ -1030,7 +1030,14 @@ PTFFormat::parserest(void) {
 					for (vector<PTFFormat::block_t>::iterator d = c->child.begin();
 							d != c->child.end(); ++d) {
 						if (d->content_type == 0x1050) {
-							region_is_fade = (_ptfunxored[d->offset + 46] == 0x01);
+							region_is_fade = false;
+							for (vector<PTFFormat::block_t>::iterator e = d->child.begin();
+									e != d->child.end(); ++e) {
+								if (e->content_type == 0x104f) {
+									region_is_fade = (_ptfunxored[e->offset + e->block_size] == 0x01);
+									break;
+								}
+							}
 							if (region_is_fade) {
 								verbose_printf("dropped fade region\n");
 								continue;
