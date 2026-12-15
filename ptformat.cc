@@ -1070,7 +1070,7 @@ PTFFormat::parserest(void) {
 									j = e->offset + 4;
 									rawindex = u_endian_read4(&_ptfunxored[j], is_bigendian);
 									j += 4 + 1;
-									start = u_endian_read5(&_ptfunxored[j], is_bigendian);
+									start = u_endian_read5(&_ptfunxored[is_bigendian ? j + 3 : j], is_bigendian);
 									if (start >= ZERO_TICKS) {
 										start = start - ZERO_TICKS;
 									}
