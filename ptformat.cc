@@ -1225,14 +1225,29 @@ PTFFormat::parsemidi(void) {
 							parse_three_point(j, region_pos, zero_ticks, midi_len);
 							j = d->offset + d->block_size;
 							rindex = u_endian_read4(&_ptfunxored[j], is_bigendian);
-							struct mchunk mc = *(midichunks.begin()+rindex);
-
 							region_t r (regionnumber++);
 							r.name = midiregionname;
 							r.startpos = (int64_t)0xe8d4a51000ULL;
 							r.sampleoffset = 0;
-							r.length = mc.maxlen;
-							r.midi = mc.chunk;
+							r.length = 0;
+							if (rindex < midichunks.size()) {
+								struct mchunk mc = *(midichunks.begin()+rindex);
+								if (midi_len == 0) {
+									r.length = mc.maxlen;
+									r.midi = mc.chunk;
+								} else {
+									r.length = midi_len;
+									for (std::vector<midi_ev_t>::const_iterator ev = mc.chunk.begin();
+											ev != mc.chunk.end(); ++ev) {
+										int64_t at = (int64_t)(mc.zero + ev->pos) - (int64_t)zero_ticks;
+										if (at < 0 || at >= (int64_t)midi_len)
+											continue;
+										midi_ev_t e = *ev;
+										e.pos = at;
+										r.midi.push_back(e);
+									}
+								}
+							}
 
 							_midiregions.push_back(r);
 							//verbose_printf("MIDI %s : r(%d) (%llu, %llu, %llu)\n", str, rindex, zero_ticks, region_pos, midi_len);
