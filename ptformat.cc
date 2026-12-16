@@ -877,18 +877,19 @@ PTFFormat::parse_three_point(uint32_t j, uint64_t& start, uint64_t& offset, uint
 
 bool
 PTFFormat::parse_placement(uint32_t j, uint32_t end, uint64_t& start, uint64_t& length) {
-	if (j + 3 > end)
+	if (j + 4 > end)
 		return false;
-	uint8_t fullbytes = _ptfunxored[j];
-	uint8_t unknownbytes = _ptfunxored[j+1] & 0xf;
-	uint8_t lengthbytes = (_ptfunxored[j+1] & 0xf0) >> 4;
-	uint8_t startbytes = (_ptfunxored[j+2] & 0xf0) >> 4;
+	uint32_t sizes = u_endian_read4(&_ptfunxored[j], is_bigendian);
+	uint8_t fullbytes = (sizes >> 16) & 0xff;
+	uint8_t unknownbytes = (sizes >> 8) & 0xf;
+	uint8_t lengthbytes = (sizes >> 12) & 0xf;
+	uint8_t startbytes = (sizes >> 4) & 0xf;
 	if (fullbytes > 8 || lengthbytes > 8 || startbytes > 8)
 		return false;
-	if (j + 3 + startbytes + unknownbytes + lengthbytes + fullbytes > end)
+	if (j + 4 + startbytes + unknownbytes + lengthbytes + fullbytes > end)
 		return false;
 
-	uint32_t p = j + 3;
+	uint32_t p = j + 4;
 	int i;
 	start = 0;
 	for (i = startbytes - 1; i >= 0; i--)
@@ -1059,13 +1060,11 @@ PTFFormat::parserest(void) {
 										continue;
 									if (!find_region(rawindex, ti.reg))
 										continue;
-									if (is_bigendian) {
-										uint64_t pos, plen;
-										if (parse_placement(e->offset + 10, e->offset + e->block_size, pos, plen)) {
-											ti.reg.startpos = (int64_t)(pos * _ratefactor);
-											if (plen)
-												ti.reg.length = (int64_t)(plen * _ratefactor);
-										}
+									uint64_t pos, plen;
+									if (parse_placement(e->offset + 9, e->offset + e->block_size, pos, plen)) {
+										ti.reg.startpos = (int64_t)(pos * _ratefactor);
+										if (plen)
+											ti.reg.length = (int64_t)(plen * _ratefactor);
 									}
 									if (ti.reg.index != 65535) {
 										_tracks.push_back(ti);
