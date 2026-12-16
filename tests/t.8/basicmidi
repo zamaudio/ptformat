@@ -14,7 +14,7 @@ Audio file (WAV#) @ offset, length:
 Region (Region#) (WAV#) @ into-sample, length:
 
 MIDI Region (Region#) @ into-sample, length:
-`MIDI 1-01` r(0) @ 0, 8000000
+`MIDI 1-01` r(0) @ 0, 11520000
     MIDI: n(48) v(80) @ 0, 400000
     MIDI: n(49) v(80) @ 400000, 400000
     MIDI: n(50) v(80) @ 800000, 400000
@@ -98,7 +98,7 @@ MIDI Region (Region#) @ into-sample, length:
     MIDI: n(65) v(40) @ 6800000, 400000
     MIDI: n(66) v(40) @ 7200000, 400000
     MIDI: n(67) v(40) @ 7600000, 400000
-`MIDI 1-05` r(4) @ 0, 8000000
+`MIDI 1-05` r(4) @ 0, 10000000
     MIDI: n(48) v(40) @ 0, 400000
     MIDI: n(49) v(40) @ 400000, 400000
     MIDI: n(50) v(40) @ 800000, 400000
