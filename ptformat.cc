@@ -484,6 +484,20 @@ PTFFormat::parse_version() {
 			failed = false;
 		return failed;
 	} else {
+		if (b.content_type != 0x0003 && b.content_type != 0x2067) {
+			uint32_t i = 20;
+			while (i < _len) {
+				struct block_t c;
+				c.block_size = 0;
+				if (parse_block_at(i, &c, NULL, 0)) {
+					if (c.content_type == 0x0003 || c.content_type == 0x2067) {
+						b = c;
+						break;
+					}
+				}
+				i += c.block_size ? c.block_size + 7 : 1;
+			}
+		}
 		if (b.content_type == 0x0003) {
 			// old
 			uint16_t skip = parsestring(b.offset + 3).size() + 8;
@@ -700,7 +714,14 @@ PTFFormat::parseaudio(void) {
 						if (foundin(wavname, std::string("Fade Files"))) {
 							continue;
 						}
-						if (_version < 10) {
+						if (_version < 10 && wavtype[0] == '\0') {
+							if (!(foundin(wavname, std::string(".wav")) ||
+									foundin(wavname, std::string(".aif")) ||
+									foundin(wavname, std::string(".sd2")) ||
+									foundin(wavname, std::string(".mxf"))) ) {
+								continue;
+							}
+						} else if (_version < 10) {
 							if (!(foundin(wavtype, std::string("WAVE")) ||
 									foundin(wavtype, std::string("EVAW")) ||
 									foundin(wavtype, std::string("AIFF")) ||
@@ -758,7 +779,7 @@ PTFFormat::parseaudio(void) {
 				if (c->content_type == 0x1003) {
 					for (vector<PTFFormat::block_t>::iterator d = c->child.begin();
 							d != c->child.end(); ++d) {
-						if (d->content_type == 0x1001) {
+						if (d->content_type == 0x1001 && wav != _audiofiles.end()) {
 							(*wav).length = u_endian_read8(&_ptfunxored[d->offset+8], is_bigendian);
 							wav++;
 						}
@@ -852,6 +873,32 @@ PTFFormat::parse_three_point(uint32_t j, uint64_t& start, uint64_t& offset, uint
 		start = 0;
 		break;
 	}
+}
+
+bool
+PTFFormat::parse_placement(uint32_t j, uint32_t end, uint64_t& start, uint64_t& length) {
+	if (j + 4 > end)
+		return false;
+	uint32_t sizes = u_endian_read4(&_ptfunxored[j], is_bigendian);
+	uint8_t fullbytes = (sizes >> 16) & 0xff;
+	uint8_t unknownbytes = (sizes >> 8) & 0xf;
+	uint8_t lengthbytes = (sizes >> 12) & 0xf;
+	uint8_t startbytes = (sizes >> 4) & 0xf;
+	if (fullbytes > 8 || lengthbytes > 8 || startbytes > 8)
+		return false;
+	if (j + 4 + startbytes + unknownbytes + lengthbytes + fullbytes > end)
+		return false;
+
+	uint32_t p = j + 4;
+	int i;
+	start = 0;
+	for (i = startbytes - 1; i >= 0; i--)
+		start = (start << 8) | _ptfunxored[p + i];
+	p += startbytes + unknownbytes;
+	length = 0;
+	for (i = lengthbytes - 1; i >= 0; i--)
+		length = (length << 8) | _ptfunxored[p + i];
+	return true;
 }
 
 void
@@ -1001,6 +1048,10 @@ PTFFormat::parserest(void) {
 							for (vector<PTFFormat::block_t>::iterator e = d->child.begin();
 									e != d->child.end(); ++e) {
 								if (e->content_type == 0x100e) {
+									if (_ptfunxored[e->offset + e->block_size] == 0x01) {
+										verbose_printf("dropped fade region\n");
+										continue;
+									}
 									// Region->track
 									track_t ti;
 									j = e->offset + 4;
@@ -1009,6 +1060,12 @@ PTFFormat::parserest(void) {
 										continue;
 									if (!find_region(rawindex, ti.reg))
 										continue;
+									uint64_t pos, plen;
+									if (parse_placement(e->offset + 9, e->offset + e->block_size, pos, plen)) {
+										ti.reg.startpos = (int64_t)(pos * _ratefactor);
+										if (plen)
+											ti.reg.length = (int64_t)(plen * _ratefactor);
+									}
 									if (ti.reg.index != 65535) {
 										_tracks.push_back(ti);
 									}
@@ -1030,7 +1087,14 @@ PTFFormat::parserest(void) {
 					for (vector<PTFFormat::block_t>::iterator d = c->child.begin();
 							d != c->child.end(); ++d) {
 						if (d->content_type == 0x1050) {
-							region_is_fade = (_ptfunxored[d->offset + 46] == 0x01);
+							region_is_fade = false;
+							for (vector<PTFFormat::block_t>::iterator e = d->child.begin();
+									e != d->child.end(); ++e) {
+								if (e->content_type == 0x104f) {
+									region_is_fade = (_ptfunxored[e->offset + e->block_size] == 0x01);
+									break;
+								}
+							}
 							if (region_is_fade) {
 								verbose_printf("dropped fade region\n");
 								continue;
@@ -1042,7 +1106,7 @@ PTFFormat::parserest(void) {
 									j = e->offset + 4;
 									rawindex = u_endian_read4(&_ptfunxored[j], is_bigendian);
 									j += 4 + 1;
-									start = u_endian_read5(&_ptfunxored[j], is_bigendian);
+									start = u_endian_read5(&_ptfunxored[is_bigendian ? j + 3 : j], is_bigendian);
 									if (start >= ZERO_TICKS) {
 										start = start - ZERO_TICKS;
 									}
@@ -1197,14 +1261,29 @@ PTFFormat::parsemidi(void) {
 							parse_three_point(j, region_pos, zero_ticks, midi_len);
 							j = d->offset + d->block_size;
 							rindex = u_endian_read4(&_ptfunxored[j], is_bigendian);
-							struct mchunk mc = *(midichunks.begin()+rindex);
-
 							region_t r (regionnumber++);
 							r.name = midiregionname;
 							r.startpos = (int64_t)0xe8d4a51000ULL;
 							r.sampleoffset = 0;
-							r.length = mc.maxlen;
-							r.midi = mc.chunk;
+							r.length = 0;
+							if (rindex < midichunks.size()) {
+								struct mchunk mc = *(midichunks.begin()+rindex);
+								if (midi_len == 0) {
+									r.length = mc.maxlen;
+									r.midi = mc.chunk;
+								} else {
+									r.length = midi_len;
+									for (std::vector<midi_ev_t>::const_iterator ev = mc.chunk.begin();
+											ev != mc.chunk.end(); ++ev) {
+										int64_t at = (int64_t)(mc.zero + ev->pos) - (int64_t)zero_ticks;
+										if (at < 0 || at >= (int64_t)midi_len)
+											continue;
+										midi_ev_t e = *ev;
+										e.pos = at;
+										r.midi.push_back(e);
+									}
+								}
+							}
 
 							_midiregions.push_back(r);
 							//verbose_printf("MIDI %s : r(%d) (%llu, %llu, %llu)\n", str, rindex, zero_ticks, region_pos, midi_len);

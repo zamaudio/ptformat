@@ -275,6 +275,7 @@ private:
 	bool parse_version();
 	void parse_region_info(uint32_t j, block_t& blk, region_t& r);
 	void parse_three_point(uint32_t j, uint64_t& start, uint64_t& offset, uint64_t& length);
+	bool parse_placement(uint32_t j, uint32_t end, uint64_t& start, uint64_t& length);
 	uint8_t gen_xor_delta(uint8_t xor_value, uint8_t mul, bool negative);
 	void setrates(void);
 	void cleanup(void);
